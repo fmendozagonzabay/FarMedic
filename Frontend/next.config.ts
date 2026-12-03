@@ -6,6 +6,13 @@ const BACKEND_URL =
   process.env.BACKEND_URL?.replace(/\/+$/, "") ||
   (process.env.NODE_ENV === "development" ? "http://127.0.0.1:8000" : undefined);
 
+const securityHeaders = [
+  { key: "X-Frame-Options", value: "DENY" },
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+];
+
 const nextConfig: NextConfig = {
   experimental: {
     sri: { algorithm: "sha256" },
@@ -14,6 +21,9 @@ const nextConfig: NextConfig = {
   productionBrowserSourceMaps: false,
   compiler: {
     removeConsole: { exclude: ["error"] },
+  },
+  async headers() {
+    return [{ source: "/:path*", headers: securityHeaders }];
   },
   async rewrites() {
     if (!BACKEND_URL) return [];
