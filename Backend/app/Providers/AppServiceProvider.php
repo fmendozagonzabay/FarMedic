@@ -34,5 +34,22 @@ class AppServiceProvider extends ServiceProvider
                 config('session_security.cookie.token_name', 'auth_token')
             ) ?: $request->bearerToken();
         });
+
+        // Configure the inactivity timeout for Sanctum tokens
+        Sanctum::authenticateAccessTokensUsing(function ($accessToken, bool $isValid) {
+            if (! $isValid) {
+                return false;
+            }
+
+            $idle = config('session_security.idle_minutes', 5);
+            $ultimoUso = $accessToken->last_used_at ?? $accessToken->created_at;
+
+            if ($ultimoUso->lt(now()->subMinutes($idle))) {
+                $accessToken->delete(); // no se puede "revivir" un token abandonado
+                return false;
+            }
+
+            return true;
+        });
     }
 }
