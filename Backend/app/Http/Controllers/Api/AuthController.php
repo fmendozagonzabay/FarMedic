@@ -151,8 +151,9 @@ class AuthController extends Controller
     }
 
     /**
-     * Callback de Google. Resuelve usuario (findOrCreate) y redirige al
-     * frontend con el token Bearer en query param.
+     * Callback de Google. Resuelve usuario (findOrCreate), emite la cookie
+     * HttpOnly y redirige al frontend SIN el token en la URL (evita que quede
+     * en el historial, logs del servidor o cabecera Referer).
      */
     public function googleCallback(Request $request)
     {
@@ -192,7 +193,13 @@ class AuthController extends Controller
 
             $token = $usuario->createToken('google-oauth')->plainTextToken;
 
-            return redirect(config('services.frontend.url') . '/auth/callback?token=' . urlencode($token));
+            // Las cookies no distinguen puertos: emitidas en localhost:4001
+            // también se envían a localhost:3000.
+            return $this->withSessionCookies(
+                redirect(config('services.frontend.url') . '/auth/callback'),
+                $token,
+                $usuario,
+            );
 
         } catch (\Throwable $e) {
             \Log::error('Google OAuth callback internal error: ' . $e->getMessage(), [
