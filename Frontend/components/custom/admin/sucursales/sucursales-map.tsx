@@ -20,8 +20,8 @@ import type { SucursalRow } from "./use-admin-sucursales"
  * cuando se pasa `onPick` (callback con lat/lng del click).
  *
  * Iconos: Leaflet por default usa rutas relativas para sus iconos PNG. En bundlers
- * como Webpack/Vite las rutas no resuelven y los markers aparecen rotos. Workaround
- * estándar: registrar URLs absolutas desde el CDN de leaflet en el primer mount.
+ * como Webpack/Vite las rutas no resuelven y los markers aparecen rotos.
+ * Los PNG se sirven desde public/leaflet para evitar el CDN de Leaflet.
  */
 
 let iconFixed = false
@@ -31,9 +31,9 @@ function fixDefaultIcon() {
   // @ts-expect-error mergeOptions exists on the prototype but isn't typed
   delete L.Icon.Default.prototype._getIconUrl
   L.Icon.Default.mergeOptions({
-    iconRetinaUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png",
-    iconUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png",
-    shadowUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png",
+    iconRetinaUrl: "/leaflet/marker-icon-2x.png",
+    iconUrl: "/leaflet/marker-icon.png",
+    shadowUrl: "/leaflet/marker-shadow.png",
   })
 }
 
