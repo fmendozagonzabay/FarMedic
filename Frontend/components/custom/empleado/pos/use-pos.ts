@@ -185,21 +185,22 @@ export async function crearVenta(input: VentaCreateInput): Promise<VentaResponse
 }
 
 /**
- * Descarga el comprobante PDF de una venta. Mismo patrón que descargarReportePdf
- * en admin/reportes: blob + Bearer (window.open no permite headers custom).
+  * Descarga el comprobante PDF de una venta. Mismo patrón que descargarReportePdf
+ * en admin/reportes: se baja como blob porque `window.open` no permite fijar
+ * la cabecera `Accept`.
+ *
+ * Tema 2: la cookie HttpOnly de sesión viaja sola gracias a
+ * `credentials: "include"`. JavaScript ya no lee ni adjunta el token.
  */
 export async function descargarComprobantePdf(
   ventaId: number,
   numeroComprobante: string,
 ): Promise<void> {
   const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? ""
-  const token = typeof window !== "undefined" ? localStorage.getItem("auth_token") : null
 
   const res = await fetch(`${API_BASE}/api/ventas/${ventaId}/comprobante.pdf`, {
-    headers: {
-      Accept: "application/pdf",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
+    credentials: "include",
+    headers: { Accept: "application/pdf" },
   })
 
   if (!res.ok) {
