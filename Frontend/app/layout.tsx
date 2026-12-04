@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { Poppins, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { ThemeProvider } from "@/components/custom/theme-provider";
@@ -22,11 +23,16 @@ export const metadata: Metadata = {
   description: "Sistema de gestión farmacéutica — ventas, stock y pedidos",
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  // Tema 2 — CSP: nonce que generó proxy.ts. headers() obliga a renderizar
+  // por petición, que es el requisito de Next.js para nonces. next-themes
+  // inyecta un <script> en línea para evitar el parpadeo de tema.
+  const nonce = (await headers()).get("x-nonce") ?? undefined;
+
   return (
     <html
       lang="es"
@@ -39,6 +45,7 @@ export default function RootLayout({
           defaultTheme="system"
           enableSystem
           disableTransitionOnChange
+          nonce={nonce}
         >
           <AuthProvider>
             {children}

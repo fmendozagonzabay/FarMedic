@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation"
 import { useAuth } from "@/hooks/use-auth"
 import { toast } from "sonner"
 import { homeForRole, isRole } from "@/lib/permissions"
+import { API_BASE } from "@/lib/api"
 
 function CallbackContent() {
   const router = useRouter()
@@ -12,7 +13,8 @@ function CallbackContent() {
   const { login } = useAuth()
 
   useEffect(() => {
-    const token = searchParams.get("token")
+    // Tema 2: el backend ya NO envía el token en la URL (quedaba en el historial,
+    // logs y Referer). Lo fijó como cookie HttpOnly antes de redirigir aquí.
     const error = searchParams.get("error")
 
     if (error) {
@@ -26,33 +28,30 @@ function CallbackContent() {
       return
     }
 
-    if (token) {
-      const fetchUser = async () => {
-        try {
-          const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/auth/me`, {
-            headers: {
-              Authorization: `Bearer ${token}`,
-              Accept: "application/json",
-            },
-          })
+    const fetchUser = async () => {
+      try {
+        // La cookie HttpOnly viaja sola; si no existe, /me responde 401.
+        const response = await fetch(`${API_BASE}/api/auth/me`, {
+          credentials: "include",
+          headers: {
+            Accept: "application/json",
+          },
+        })
 
-          if (!response.ok) throw new Error("No se pudo obtener el usuario")
+        if (!response.ok) throw new Error("No se pudo obtener el usuario")
 
-          const user = await response.json()
-          login(token, user)
-          const roleName = user?.rol?.nombre
-          router.push(isRole(roleName) ? homeForRole(roleName) : "/")
-        } catch (err) {
-          console.error(err)
-          toast.error("Error al completar el inicio de sesión")
-          router.push("/login")
-        }
+        const user = await response.json()
+        login(user)
+        const roleName = user?.rol?.nombre
+        router.push(isRole(roleName) ? homeForRole(roleName) : "/")
+      } catch (err) {
+        console.error(err)
+        toast.error("Error al completar el inicio de sesión")
+        router.push("/login")
       }
-
-      fetchUser()
-    } else {
-      router.push("/login")
     }
+
+    fetchUser()
   }, [searchParams, login, router])
 
   return (

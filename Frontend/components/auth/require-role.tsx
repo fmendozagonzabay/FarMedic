@@ -19,27 +19,28 @@ type Props = {
  *
  * Es la segunda línea de defensa después del middleware edge: el middleware
  * decide ANTES del render; este guard captura cualquier inconsistencia
- * (p. ej. cookie sin localStorage, rol cambiado runtime, etc.) y bloquea
- * el contenido en cliente.
+ * (p. ej. la sesión expiró en el servidor mientras la pestaña seguía
+ * abierta, o el rol cambió en runtime) y bloquea el contenido en cliente.
  */
 export function RequireRole({ role, children }: Props) {
   const router = useRouter()
-  const { token, isLoading: authLoading } = useAuth()
+  // Tema 2: el token vive en una cookie HttpOnly; aquí solo se sabe si hay sesión.
+  const { isAuthenticated, isLoading: authLoading } = useAuth()
   const { role: current, isLoading: permsLoading } = usePermissions()
   const isLoading = authLoading || permsLoading
 
   useEffect(() => {
     if (isLoading) return
-    if (!token) {
+    if (!isAuthenticated) {
       router.push("/login")
       return
     }
     if (current !== role) {
       router.push(homeForRole(current))
     }
-  }, [isLoading, token, current, role, router])
+  }, [isLoading, isAuthenticated, current, role, router])
 
-  if (isLoading || !token || current !== role) {
+  if (isLoading || !isAuthenticated || current !== role) {
     return (
       <div className="flex h-screen w-full items-center justify-center">
         <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />

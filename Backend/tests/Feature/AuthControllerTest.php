@@ -24,9 +24,9 @@ class AuthControllerTest extends TestCase
         ]);
     }
 
-    public function test_login_con_credenciales_correctas_devuelve_token()
+    public function test_login_con_credenciales_correctas_entrega_cookie_httponly()
     {
-        $usuario = Usuario::create([
+        Usuario::create([
             'rol_id' => 1,
             'nombre' => 'Admin Test',
             'email' => 'admin@test.com',
@@ -42,8 +42,19 @@ class AuthControllerTest extends TestCase
         $response = $this->postJson('/api/auth/login', $payload);
 
         $response->assertStatus(200);
-        $response->assertJsonStructure(['user', 'token']);
+        // Tema 2: el token ya NO viaja en el JSON
+        $response->assertJsonStructure(['user', 'session' => ['idle_minutes']]);
+        $response->assertJsonMissingPath('token');
         $this->assertEquals('admin@test.com', $response->json('user.email'));
+
+        // Tema 2: viaja en una cookie HttpOnly + Secure + SameSite=Strict
+        $cookie = collect($response->headers->getCookies())
+            ->first(fn ($c) => $c->getName() === 'auth_token');
+
+        $this->assertNotNull($cookie, 'No se emitió la cookie auth_token');
+        $this->assertTrue($cookie->isHttpOnly());
+        $this->assertTrue($cookie->isSecure());
+        $this->assertEquals('strict', strtolower($cookie->getSameSite()));
     }
 
     public function test_login_con_credenciales_incorrectas_falla()
@@ -100,6 +111,9 @@ class AuthControllerTest extends TestCase
             ->postJson('/api/auth/logout');
 
         $response->assertStatus(204);
+        // Tema 2: el logout también borra las cookies HttpOnly
+        $response->assertCookieExpired('auth_token');
+        $response->assertCookieExpired('auth_role');
         
         // Refrescar instancia del usuario para verificar tokens
         $usuario = $usuario->fresh();

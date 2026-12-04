@@ -50,7 +50,9 @@ return [
     |
     */
 
-    'expiration' => null,
+    // Tema 2: expiración absoluta del token (misma variable que session_security.absolute_minutes).
+    // La expiración por inactividad se aplica en AppServiceProvider.
+    'expiration' => (int) env('SESSION_ABSOLUTE_MINUTES', 480),
 
     /*
     |--------------------------------------------------------------------------

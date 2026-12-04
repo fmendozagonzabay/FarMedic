@@ -1,8 +1,9 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 import { ApiError, apiFetch } from "@/lib/api"
+import { secureGet, secureSet } from "@/lib/secure-storage"
 
 export type CatalogoMedicamento = {
   id: number
@@ -76,7 +77,7 @@ export function useCatalogo(filters: CatalogoFilters): State {
   return state
 }
 
-/* ============================ Carrito (localStorage) ============================ */
+/* ======================== Carrito cifrado (localStorage) ======================== */
 
 const CART_KEY = "farmedic.cliente.carrito"
 
@@ -85,38 +86,42 @@ export type CartItem = {
   cantidad: number
 }
 
-function readCart(): CartItem[] {
-  if (typeof window === "undefined") return []
-  try {
-    const raw = localStorage.getItem(CART_KEY)
-    if (!raw) return []
-    const parsed = JSON.parse(raw) as CartItem[]
-    return Array.isArray(parsed) ? parsed : []
-  } catch {
-    return []
-  }
+// Tema 2: el carrito revela qué medicamentos compra el cliente (dato de salud).
+// Se guarda cifrado con AES-GCM (lib/secure-storage.ts) y se destruye al hacer logout.
+async function readCart(): Promise<CartItem[]> {
+  const parsed = await secureGet<CartItem[]>(CART_KEY)
+  return Array.isArray(parsed) ? parsed : []
 }
 
 function writeCart(items: CartItem[]): void {
-  if (typeof window === "undefined") return
-  localStorage.setItem(CART_KEY, JSON.stringify(items))
+  void secureSet(CART_KEY, items)
 }
 
 export function useCart() {
   const [items, setItems] = useState<CartItem[]>([])
+  const itemsRef = useRef<CartItem[]>([])
 
   useEffect(() => {
-    setItems(readCart())
+    let cancelled = false
+    void readCart().then((loaded) => {
+      if (cancelled) return
+      itemsRef.current = loaded
+      setItems(loaded)
+    })
+    return () => {
+      cancelled = true
+    }
   }, [])
 
   const persist = useCallback((next: CartItem[]) => {
+    itemsRef.current = next
     setItems(next)
     writeCart(next)
   }, [])
 
   const addItem = useCallback(
     (med: CatalogoMedicamento) => {
-      const current = readCart()
+      const current = itemsRef.current
       const idx = current.findIndex((it) => it.medicamento.id === med.id)
       let next: CartItem[]
       if (idx >= 0) {
@@ -135,7 +140,7 @@ export function useCart() {
 
   const setCantidad = useCallback(
     (medicamentoId: number, cantidad: number) => {
-      const current = readCart()
+      const current = itemsRef.current
       const next = current
         .map((it) => {
           if (it.medicamento.id !== medicamentoId) return it
@@ -150,7 +155,7 @@ export function useCart() {
 
   const removeItem = useCallback(
     (medicamentoId: number) => {
-      const next = readCart().filter((it) => it.medicamento.id !== medicamentoId)
+      const next = itemsRef.current.filter((it) => it.medicamento.id !== medicamentoId)
       persist(next)
     },
     [persist],

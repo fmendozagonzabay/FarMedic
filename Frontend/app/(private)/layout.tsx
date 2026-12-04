@@ -8,7 +8,7 @@ import { usePermissions } from "@/hooks/use-permissions"
 import { homeForRole } from "@/lib/permissions"
 
 /**
- * Layout privado raíz. **Solo verifica que haya token y que el rol del
+* Layout privado raíz. **Solo verifica que haya sesión y que el rol del
  * usuario tenga home válida**. El chrome (header, aside) lo monta cada
  * sub-layout por rol (`admin/layout.tsx`, `empleado/layout.tsx`,
  * `cliente/layout.tsx`).
@@ -25,16 +25,17 @@ export default function PrivateLayout({
   children: React.ReactNode
 }) {
   const router = useRouter()
-  const { token, isLoading: authLoading } = useAuth()
+  // Tema 2: el token vive en una cookie HttpOnly; aquí solo se sabe si hay sesión.
+  const { isAuthenticated, isLoading: authLoading } = useAuth()
   const { role, isLoading: permsLoading } = usePermissions()
   const isLoading = authLoading || permsLoading
 
   useEffect(() => {
     if (isLoading) return
-    if (!token) router.push("/login")
-  }, [isLoading, token, router])
+    if (!isAuthenticated) router.push("/login")
+  }, [isLoading, isAuthenticated, router])
 
-  if (isLoading || !token) {
+  if (isLoading || !isAuthenticated) {
     return (
       <div className="flex h-screen w-full items-center justify-center">
         <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />

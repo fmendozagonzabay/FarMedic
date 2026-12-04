@@ -101,23 +101,23 @@ export function useReporteMensual(year: number | null, month: number | null): St
 }
 
 /**
- * Descarga el PDF como blob (necesario para mandar el Bearer token; `window.open`
- * no permite headers). Genera un object URL y dispara la descarga.
+ * Descarga el PDF como blob porque `window.open` no permite fijar la cabecera
+ * `Accept`. Genera un object URL y dispara la descarga.
+ *
+ * Tema 2: la cookie HttpOnly de sesión viaja sola gracias a
+ * `credentials: "include"`. JavaScript ya no lee ni adjunta el token.
  */
 export async function descargarReportePdf(
   year: number,
   month: number,
 ): Promise<void> {
   const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? ""
-  const token = typeof window !== "undefined" ? localStorage.getItem("auth_token") : null
 
   const res = await fetch(
     `${API_BASE}/api/admin/reportes/mensual.pdf?year=${year}&month=${month}`,
     {
-      headers: {
-        Accept: "application/pdf",
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
+      credentials: "include",
+      headers: { Accept: "application/pdf" },
     },
   )
 

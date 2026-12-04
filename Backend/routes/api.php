@@ -36,6 +36,11 @@ use Illuminate\Support\Facades\Route;
 Route::get('auth/login', fn () => response()->json(['message' => 'No autenticado'], 401))->name('login');
 Route::post('auth/login', [AuthController::class, 'login']);
 Route::post('auth/register/cliente', [AuthController::class, 'registerCliente']);
+// Tema 2: logout público — debe poder borrar las cookies HttpOnly aunque el token
+// ya haya expirado por inactividad. Si hay token válido, además lo revoca.
+Route::post('auth/logout', [AuthController::class, 'logout']);
+// Tema 2: tiempo de inactividad configurable (fuente única: Backend/.env).
+Route::get('auth/session-config', [AuthController::class, 'sessionConfig']);
 
 Route::get('roles', [RolController::class, 'index']);
 Route::get('farmacia', [FarmaciaController::class, 'show']);
@@ -52,7 +57,6 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('auth/me', [AuthController::class, 'me']);
     Route::put('auth/me', [AuthController::class, 'updateMe']);
     Route::post('auth/me/password', [AuthController::class, 'updatePassword']);
-    Route::post('auth/logout', [AuthController::class, 'logout']);
 
     Route::get('sucursales/{sucursal}', [SucursalController::class, 'show']);
 

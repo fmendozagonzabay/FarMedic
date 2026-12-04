@@ -12,13 +12,16 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { useAuth } from "@/hooks/use-auth"
 import { homeForRole, isRole } from "@/lib/permissions"
+import { API_BASE } from "@/lib/api"
 
 type AuthMode = "login" | "register"
 
 function AuthForm() {
   const router = useRouter()
   const searchParams = useSearchParams()
-  const { login, token, isLoading: isAuthLoading } = useAuth()
+  // Tema 2: ya no existe `token` en el contexto. El rol sale de `user`,
+  // que solo se puebla si /api/auth/me respondió 200 con la cookie.
+  const { login, user, isLoading: isAuthLoading } = useAuth()
 
   // Estado para alternar entre login y registro
   const [mode, setMode] = useState<AuthMode>("login")
@@ -42,12 +45,12 @@ function AuthForm() {
   }, [searchParams])
 
   useEffect(() => {
-    if (isAuthLoading || !token) return
+    if (isAuthLoading || !user) return
     // Si ya hay sesión activa, redirigir a la home del rol.
-    const stored = localStorage.getItem("auth_user")
-    const role = stored ? (JSON.parse(stored)?.rol?.nombre ?? null) : null
+    // El rol viene del contexto, no de localStorage: el backend ya lo confirmó.
+    const role = user.rol?.nombre ?? null
     router.push(isRole(role) ? homeForRole(role) : "/")
-  }, [token, isAuthLoading, router])
+  }, [user, isAuthLoading, router])
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setFormData({ ...formData, [e.target.id]: e.target.value })
@@ -60,8 +63,9 @@ function AuthForm() {
     const endpoint = mode === "login" ? "/api/auth/login" : "/api/auth/register/cliente"
 
     try {
-      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}${endpoint}`, {
+      const response = await fetch(`${API_BASE}${endpoint}`, {
         method: "POST",
+        credentials: "include", // el backend responde con Set-Cookie HttpOnly
         headers: {
           "Content-Type": "application/json",
           "Accept": "application/json",
@@ -80,7 +84,8 @@ function AuthForm() {
         throw new Error(data.message || "Error en la operación")
       }
 
-      login(data.token, data.user)
+      // El token llegó en la cookie HttpOnly; el body solo trae user + session.
+      login(data.user, data.session)
       const roleName = data.user?.rol?.nombre
       router.push(isRole(roleName) ? homeForRole(roleName) : "/")
     } catch (error: any) {
@@ -91,7 +96,7 @@ function AuthForm() {
   }
 
   const handleGoogleLogin = () => {
-    window.location.href = `${process.env.NEXT_PUBLIC_API_URL}/auth/google/redirect`
+    window.location.href = `${API_BASE}/auth/google/redirect`
   }
 
   const toggleMode = () => {
