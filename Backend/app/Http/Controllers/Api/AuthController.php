@@ -10,13 +10,69 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Laravel\Socialite\Facades\Socialite;
+use Symfony\Component\HttpFoundation\Cookie;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Auth — login tradicional, registro de cliente, logout, OAuth Google.
- * Devuelve siempre { user, token } con token Bearer de Sanctum.
+ *
+ * Tema 2: el token Sanctum NUNCA viaja en el body ni en la URL. Se entrega en
+ * la cookie `auth_token` (HttpOnly + Secure + SameSite) para que JavaScript no
+ * pueda leerlo. El body devuelve { user, session: { idle_minutes } }.
  */
 class AuthController extends Controller
 {
+    /**
+     * Construye una cookie de sesión con los atributos de config/session_security.php.
+     * `$minutes` negativo la expira (logout).
+     */
+    private function sessionCookie(string $name, ?string $value, int $minutes): Cookie
+    {
+        return cookie(
+            $name,
+            $value,
+            $minutes,
+            '/',                                            // path
+            null,                                           // dominio: solo el host actual
+            config('session_security.cookie.secure'),       // Secure
+            true,                                           // HttpOnly
+            false,                                          // raw
+            config('session_security.cookie.same_site'),    // SameSite
+        );
+    }
+
+    /** Adjunta auth_token y auth_role (ambas HttpOnly) a la respuesta. */
+    private function withSessionCookies(Response $response, string $token, Usuario $usuario): Response
+    {
+        $minutes = config('session_security.absolute_minutes');
+
+        $response->headers->setCookie($this->sessionCookie(config('session_security.cookie.token_name'), $token, $minutes));
+        $response->headers->setCookie($this->sessionCookie(config('session_security.cookie.role_name'), $usuario->rol?->nombre ?? '', $minutes));
+
+        return $response;
+    }
+
+    /** Expira ambas cookies de sesión. */
+    private function withoutSessionCookies(Response $response): Response
+    {
+        $response->headers->setCookie($this->sessionCookie(config('session_security.cookie.token_name'), null, -2628000));
+        $response->headers->setCookie($this->sessionCookie(config('session_security.cookie.role_name'), null, -2628000));
+
+        return $response;
+    }
+
+    /** Datos de sesión no sensibles que el cliente necesita (temporizador de inactividad). */
+    private function sessionInfo(): array
+    {
+        return ['idle_minutes' => config('session_security.idle_minutes')];
+    }
+
+    /** GET /api/auth/session-config — público. El backend es la única fuente del tiempo de inactividad. */
+    public function sessionConfig()
+    {
+        return response()->json($this->sessionInfo());
+    }
+
     public function login(Request $request)
     {
         $credentials = $request->validate([
@@ -38,10 +94,11 @@ class AuthController extends Controller
 
         $token = $usuario->createToken('login-traditional')->plainTextToken;
 
-        return response()->json([
+        // El token va solo en la cookie HttpOnly, nunca en el JSON.
+        return $this->withSessionCookies(response()->json([
             'user' => $usuario,
-            'token' => $token,
-        ]);
+            'session' => $this->sessionInfo(),
+        ]), $token, $usuario);
     }
 
     /**
@@ -73,16 +130,24 @@ class AuthController extends Controller
 
         $token = $usuario->createToken('register-cliente')->plainTextToken;
 
-        return response()->json([
-            'user' => $usuario->load('rol', 'sucursal'),
-            'token' => $token,
-        ], 201);
+        $usuario->load('rol', 'sucursal');
+
+        return $this->withSessionCookies(response()->json([
+            'user' => $usuario,
+            'session' => $this->sessionInfo(),
+        ], 201), $token, $usuario);
     }
 
+    /**
+     * Ruta pública: si la sesión ya expiró por inactividad, el cliente igual
+     * necesita que el servidor borre las cookies HttpOnly (JS no puede hacerlo).
+     */
     public function logout(Request $request)
     {
-        $request->user()->currentAccessToken()->delete();
-        return response()->noContent();
+        $user = auth('sanctum')->user();
+        $user?->currentAccessToken()?->delete();
+
+        return $this->withoutSessionCookies(response()->noContent());
     }
 
     public function me(Request $request)
@@ -151,8 +216,9 @@ class AuthController extends Controller
     }
 
     /**
-     * Callback de Google. Resuelve usuario (findOrCreate) y redirige al
-     * frontend con el token Bearer en query param.
+     * Callback de Google. Resuelve usuario (findOrCreate), emite la cookie
+     * HttpOnly y redirige al frontend SIN el token en la URL (evita que quede
+     * en el historial, logs del servidor o cabecera Referer).
      */
     public function googleCallback(Request $request)
     {
@@ -192,7 +258,13 @@ class AuthController extends Controller
 
             $token = $usuario->createToken('google-oauth')->plainTextToken;
 
-            return redirect(config('services.frontend.url') . '/auth/callback?token=' . urlencode($token));
+            // Las cookies no distinguen puertos: emitidas en localhost:4001
+            // también se envían a localhost:3000.
+            return $this->withSessionCookies(
+                redirect(config('services.frontend.url') . '/auth/callback'),
+                $token,
+                $usuario,
+            );
 
         } catch (\Throwable $e) {
             \Log::error('Google OAuth callback internal error: ' . $e->getMessage(), [
