@@ -1,3 +1,5 @@
+<?php
+
 return [
     'idle_minutes' => (int) env('SESSION_IDLE_MINUTES', 5),
     'absolute_minutes' => (int) env('SESSION_ABSOLUTE_MINUTES', 480),
@@ -8,3 +10,5 @@ return [
         'same_site' => env('AUTH_COOKIE_SAMESITE', 'strict'),
     ],
 ];
+
+?>
